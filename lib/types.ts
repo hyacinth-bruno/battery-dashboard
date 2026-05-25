@@ -5,6 +5,7 @@ export interface CellData {
   voltage: number; // V, nominal ~3.7
   temperature: number; // °C
   status: "normal" | "warning" | "critical";
+  zScore: number; // standard deviations from module mean
 }
 
 export interface ModuleData {

@@ -83,6 +83,7 @@ export function tick(): TelemetrySnapshot {
         voltage: Math.round(voltage * 1000) / 1000,
         temperature: Math.round(temperature * 10) / 10,
         status: getStatus(voltage, temperature),
+        zScore: 0, // computed server-side; 0 in fallback mode
       };
     });
 
