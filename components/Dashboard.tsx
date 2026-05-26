@@ -100,16 +100,13 @@ export default function Dashboard() {
           {/* Data source badge */}
           <span
             className={`text-xs font-bold px-3 py-1 rounded-full flex items-center gap-1.5 ${
-              dataSource === 'websocket'
-                ? 'bg-violet-500/20 text-violet-300 ring-1 ring-violet-500/40'
-                : dataSource === 'fallback'
+              dataSource === 'api'
                 ? 'bg-slate-700/50 text-slate-400 ring-1 ring-white/10'
-                : 'bg-slate-700/50 text-slate-500 ring-1 ring-white/10'
+                : 'bg-red-500/20 text-red-400 ring-1 ring-red-500/40'
             }`}
             aria-label={`Data source: ${dataSource}`}
           >
-            
-            {dataSource === 'websocket' ? '✦ FASTAPI' : dataSource === 'fallback' ? '◎ SIMULATOR' : '… CONNECTING'}
+            {dataSource === 'api' ? '◎ SIMULATOR' : '⚠ OFFLINE'}
           </span>
 
           {/* Export CSV */}
