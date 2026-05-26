@@ -6,6 +6,9 @@ import ArcGauge from "@/components/ArcGauge";
 import CellHeatmap from "@/components/CellHeatmap";
 import TimeSeriesChart from "@/components/TimeSeriesChart";
 import AlertsPanel from "@/components/AlertsPanel";
+import { useThresholdsState, ThresholdsContext } from "@/lib/useThresholds";
+import { useExportCSV } from "@/lib/useExportCSV";
+import ThresholdPanel from "@/components/ThresholdPanel";
 
 // Lucide icons as inline SVGs to avoid any SSR issues
 const ZapIcon = () => (
@@ -37,7 +40,9 @@ const CycleIcon = () => (
 );
 
 export default function Dashboard() {
-  const { snapshot, history, isLive, setIsLive } = useTelemetry();
+  const { snapshot, history, isLive, setIsLive, dataSource } = useTelemetry();
+  const thresholdsState = useThresholdsState();
+  const exportCSV = useExportCSV();
 
   if (!snapshot) {
     return (
@@ -54,6 +59,7 @@ export default function Dashboard() {
     modules.some((m) => m.status === "warning") ? "warning" : "normal";
 
   return (
+    <ThresholdsContext.Provider value={thresholdsState}>
     <div className="min-h-screen bg-[#070e17] text-white" style={{ fontFamily: "'DM Mono', 'Courier New', monospace" }}>
       {/* Skip link for accessibility */}
       <a href="#main-content" className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 bg-cyan-500 text-black px-4 py-2 rounded z-50 font-bold text-sm">
@@ -90,6 +96,28 @@ export default function Dashboard() {
           <span className={`text-xs font-bold px-3 py-1 rounded-full ${charging ? "bg-cyan-500/20 text-cyan-400" : "bg-orange-500/20 text-orange-400"}`}>
             {charging ? "⚡ CHARGING" : "▶ DISCHARGING"}
           </span>
+
+          {/* Data source badge */}
+          <span
+            className={`text-xs font-bold px-3 py-1 rounded-full flex items-center gap-1.5 ${
+              dataSource === 'api'
+                ? 'bg-slate-700/50 text-slate-400 ring-1 ring-white/10'
+                : 'bg-red-500/20 text-red-400 ring-1 ring-red-500/40'
+            }`}
+            aria-label={`Data source: ${dataSource}`}
+          >
+            {dataSource === 'api' ? '◎ SIMULATOR' : '⚠ OFFLINE'}
+          </span>
+
+          {/* Export CSV */}
+          <button
+            onClick={() => exportCSV(history)}
+            disabled={history.length === 0}
+            aria-label="Export telemetry history as CSV"
+            className="flex items-center gap-2 text-xs font-semibold px-3 py-1.5 rounded-full transition-all ring-1 bg-slate-700/50 text-slate-400 ring-white/10 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            <RefreshIcon /> Export CSV
+          </button>
 
           {/* Live toggle */}
           <button
@@ -165,6 +193,9 @@ export default function Dashboard() {
         {/* Bottom: heatmap */}
         <CellHeatmap modules={modules} />
 
+        {/* Alert thresholds panel */}
+        <ThresholdPanel />
+
         {/* Footer */}
         <footer className="text-center text-xs text-slate-600 pb-2">
           BMW Group · HV Storage Telemetry Dashboard · {new Date().getFullYear()} ·{" "}
@@ -174,5 +205,6 @@ export default function Dashboard() {
         </footer>
       </main>
     </div>
+    </ThresholdsContext.Provider>
   );
 }

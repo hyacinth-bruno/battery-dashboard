@@ -29,10 +29,11 @@ const cellOffsets: { voltOff: number; tempOff: number; driftDir: number }[][] = 
 const ANOMALY_MODULE = 3;
 const ANOMALY_CELL = 7;
 
-function getStatus(voltage: number, temp: number): CellData["status"] {
-  if (temp > 42 || voltage < 3.1 || voltage > 4.2) return "critical";
-  if (temp > 38 || voltage < 3.3 || voltage > 4.15) return "warning";
-  return "normal";
+function computeZScores(values: number[]): number[] {
+  const mean = values.reduce((s, v) => s + v, 0) / values.length;
+  const std = Math.sqrt(values.reduce((s, v) => s + (v - mean) ** 2, 0) / values.length);
+  if (std === 0) return values.map(() => 0);
+  return values.map((v) => (v - mean) / std);
 }
 
 function socToVoltage(soc: number): number {
@@ -61,35 +62,50 @@ export function tick(): TelemetrySnapshot {
     : 45 + Math.sin(_tickCount * 0.03) * 10;
 
   const modules: ModuleData[] = Array.from({ length: NUM_MODULES }, (_, mi) => {
-    const cells: CellData[] = Array.from({ length: CELLS_PER_MODULE }, (_, ci) => {
+    // First pass: raw voltages and temperatures
+    const raw = Array.from({ length: CELLS_PER_MODULE }, (_, ci) => {
       const off = cellOffsets[mi][ci];
-      // Drift offsets slowly
       off.voltOff += off.driftDir * 0.0001;
       if (Math.abs(off.voltOff) > 0.05) off.driftDir *= -1;
 
       let voltage = baseVoltage + off.voltOff + (Math.random() - 0.5) * 0.003;
       let temperature = _baseTemp + off.tempOff + (Math.random() - 0.5) * 0.5;
 
-      // Inject anomaly
       if (mi === ANOMALY_MODULE && ci === ANOMALY_CELL) {
         temperature = _baseTemp + 16 + Math.sin(_tickCount * 0.1) * 3;
         voltage = baseVoltage - 0.18;
       }
 
+      return { voltage, temperature, ci };
+    });
+
+    // Compute per-module z-scores (matches Python server logic)
+    const tempZ = computeZScores(raw.map((c) => c.temperature));
+    const voltZ = computeZScores(raw.map((c) => c.voltage));
+
+    const cells: CellData[] = raw.map(({ voltage, temperature, ci }, i) => {
+      const tz = tempZ[i];
+      const vz = voltZ[i];
+      const zScore = Math.round((tz * 0.7 + Math.abs(vz) * 0.3) * 1000) / 1000;
+      const status: CellData["status"] =
+        Math.abs(tz) > 3.0 || Math.abs(vz) > 3.0 ? "critical" :
+        Math.abs(tz) > 2.0 || Math.abs(vz) > 2.0 ? "warning" : "normal";
       return {
         id: `M${mi + 1}-C${ci + 1}`,
         moduleId: mi + 1,
         cellIndex: ci + 1,
         voltage: Math.round(voltage * 1000) / 1000,
         temperature: Math.round(temperature * 10) / 10,
-        status: getStatus(voltage, temperature),
+        status,
+        zScore,
       };
     });
 
     const avgVoltage = cells.reduce((s, c) => s + c.voltage, 0) / cells.length;
     const avgTemp = cells.reduce((s, c) => s + c.temperature, 0) / cells.length;
-    const hasWarning = cells.some((c) => c.status !== "normal");
-    const hasCritical = cells.some((c) => c.status === "critical");
+    const modStatus: ModuleData["status"] =
+      cells.some((c) => c.status === "critical") ? "critical" :
+      cells.some((c) => c.status === "warning") ? "warning" : "normal";
 
     return {
       id: mi + 1,
@@ -97,7 +113,7 @@ export function tick(): TelemetrySnapshot {
       cells,
       avgVoltage: Math.round(avgVoltage * 1000) / 1000,
       avgTemp: Math.round(avgTemp * 10) / 10,
-      status: hasCritical ? "critical" : hasWarning ? "warning" : "normal",
+      status: modStatus,
     };
   });
 

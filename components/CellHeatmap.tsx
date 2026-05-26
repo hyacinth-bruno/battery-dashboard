@@ -106,17 +106,41 @@ export default function CellHeatmap({ modules }: Props) {
       {/* Tooltip */}
       {hovered && (
         <div
-          className="text-xs bg-[#1a2535] ring-1 ring-white/10 rounded-xl px-4 py-2 flex gap-4 flex-wrap"
+          className="text-xs bg-[#1a2535] ring-1 ring-white/10 rounded-xl px-4 py-3 flex flex-col gap-2"
           role="status"
           aria-live="polite"
         >
-          <span className="font-bold text-white">{hovered.id}</span>
-          <span className="text-slate-400">Voltage: <span className="text-cyan-300 font-mono">{hovered.voltage} V</span></span>
-          <span className="text-slate-400">Temp: <span className="text-orange-300 font-mono">{hovered.temperature} °C</span></span>
-          <span className={`font-semibold ${
-            hovered.status === "critical" ? "text-red-400" :
-            hovered.status === "warning" ? "text-amber-400" : "text-green-400"
-          }`}>{hovered.status.toUpperCase()}</span>
+          <div className="flex gap-4 flex-wrap items-center">
+            <span className="font-bold text-white">{hovered.id}</span>
+            <span className="text-slate-400">Voltage: <span className="text-cyan-300 font-mono">{hovered.voltage} V</span></span>
+            <span className="text-slate-400">Temp: <span className="text-orange-300 font-mono">{hovered.temperature} °C</span></span>
+            <span className={`font-semibold ${
+              hovered.status === "critical" ? "text-red-400" :
+              hovered.status === "warning" ? "text-amber-400" : "text-green-400"
+            }`}>{hovered.status.toUpperCase()}</span>
+            <span className="text-slate-400 ml-auto">
+              Z-score: <span className="font-mono text-white">{hovered.zScore.toFixed(2)}</span>
+            </span>
+          </div>
+          {/* Z-score anomaly bar */}
+          <div className="flex items-center gap-2">
+            <span className="text-slate-500 w-16 shrink-0">Anomaly</span>
+            <div className="flex-1 h-1.5 bg-white/5 rounded-full overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all ${
+                  hovered.status === "critical" ? "bg-red-500" :
+                  hovered.status === "warning"  ? "bg-amber-400" : "bg-green-500"
+                }`}
+                style={{ width: `${Math.min(Math.abs(hovered.zScore) / 3.5 * 100, 100)}%` }}
+                role="meter"
+                aria-valuenow={Math.abs(hovered.zScore)}
+                aria-valuemin={0}
+                aria-valuemax={3.5}
+                aria-label={`Anomaly score ${hovered.zScore.toFixed(2)} standard deviations`}
+              />
+            </div>
+            <span className="text-slate-500 text-xs w-8 text-right">{Math.abs(hovered.zScore) > 3 ? "3σ+" : `${Math.abs(hovered.zScore).toFixed(1)}σ`}</span>
+          </div>
         </div>
       )}
 

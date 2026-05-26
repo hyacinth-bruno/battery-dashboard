@@ -10,38 +10,57 @@ function formatTime(d: Date) {
   return d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 }
 
-export function useTelemetry() {
-  const [snapshot, setSnapshot] = useState<TelemetrySnapshot | null>(null);
-  const [history, setHistory] = useState<HistoryPoint[]>([]);
-  const [isLive, setIsLive] = useState(true);
-  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+export type DataSource = "api" | "error";
 
-  const doTick = useCallback(async () => {
-    const { tick, buildHistoryPoint } = await import("@/lib/simulator");
-    const snap = tick();
-    const point = buildHistoryPoint(snap, formatTime(new Date()));
+export function useTelemetry() {
+  const [snapshot, setSnapshot]     = useState<TelemetrySnapshot | null>(null);
+  const [history, setHistory]       = useState<HistoryPoint[]>([]);
+  const [isLive, setIsLive]         = useState(true);
+  const [dataSource, setDataSource] = useState<DataSource>("api");
+
+  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const isLiveRef   = useRef(isLive);
+  isLiveRef.current = isLive;
+
+  const applySnapshot = useCallback((snap: TelemetrySnapshot) => {
+    const point: HistoryPoint = {
+      time:    formatTime(new Date()),
+      soc:     snap.metrics.stateOfCharge,
+      soh:     snap.metrics.stateOfHealth,
+      voltage: snap.metrics.packVoltage,
+      current: Math.abs(snap.metrics.current),
+      avgTemp: snap.metrics.avgTemperature,
+      power:   Math.abs(snap.metrics.power),
+    };
     setSnapshot(snap);
     setHistory((prev) => {
       const next = [...prev, point];
-      return next.length > HISTORY_MAX ? next.slice(next.length - HISTORY_MAX) : next;
+      return next.length > HISTORY_MAX ? next.slice(-HISTORY_MAX) : next;
     });
   }, []);
 
   useEffect(() => {
-    // Initial tick
-    doTick();
-  }, [doTick]);
+    const run = async () => {
+      try {
+        const res  = await fetch("/api/telemetry");
+        const snap = await res.json() as TelemetrySnapshot;
+        setDataSource("api");
+        applySnapshot(snap);
+      } catch {
+        setDataSource("error");
+      }
+    };
 
-  useEffect(() => {
-    if (isLive) {
-      intervalRef.current = setInterval(doTick, TICK_MS);
-    } else {
-      if (intervalRef.current) clearInterval(intervalRef.current);
-    }
+    run();
+    intervalRef.current = setInterval(() => {
+      if (!isLiveRef.current) return;
+      run();
+    }, TICK_MS);
+
     return () => {
       if (intervalRef.current) clearInterval(intervalRef.current);
     };
-  }, [isLive, doTick]);
+  }, [applySnapshot]);
 
-  return { snapshot, history, isLive, setIsLive };
+  return { snapshot, history, isLive, setIsLive, dataSource };
 }
