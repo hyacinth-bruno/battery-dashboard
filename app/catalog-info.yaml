@@ -1,0 +1,9 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: battery-dashboard      # must match the repo name
+  description: Battery dashboard to monitor EV batteries
+spec:
+  type: service
+  lifecycle: experimental
+  owner: user:default/hyacinth-bruno   # your GitHub username
